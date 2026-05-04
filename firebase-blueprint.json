@@ -1,0 +1,125 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Represents a user in the system (Student, Faculty/Panel, Admin).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "fullname": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "faculty", "student"] },
+        "department": { "type": "string" },
+        "expertise": { "type": "string" },
+        "avatarUrl": { "type": "string" }
+      },
+      "required": ["uid", "fullname", "email", "role"]
+    },
+    "Group": {
+      "title": "Capstone Group",
+      "description": "A group of students working on a capstone project.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "memberIds": { "type": "array", "items": { "type": "string" } },
+        "adviserId": { "type": "string" },
+        "status": { "type": "string", "enum": ["proposal", "chapter", "mock", "final", "revision", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "memberIds", "adviserId", "status"]
+    },
+    "Schedule": {
+      "title": "Defense Schedule",
+      "description": "A scheduled defense session.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "format": "date" },
+        "startTime": { "type": "string" },
+        "endTime": { "type": "string" },
+        "roomId": { "type": "string" },
+        "panelIds": { "type": "array", "items": { "type": "string" } },
+        "groupId": { "type": "string" },
+        "status": { "type": "string", "enum": ["scheduled", "completed", "cancelled"] }
+      },
+      "required": ["date", "startTime", "endTime", "roomId", "panelIds", "groupId", "status"]
+    },
+    "Evaluation": {
+      "title": "Defense Evaluation",
+      "description": "An evaluation submitted by a panel member.",
+      "type": "object",
+      "properties": {
+        "scheduleId": { "type": "string" },
+        "evaluatorId": { "type": "string" },
+        "scores": {
+          "type": "object",
+          "properties": {
+            "presentation": { "type": "number" },
+            "documentation": { "type": "number" },
+            "technicalQuality": { "type": "number" },
+            "innovation": { "type": "number" },
+            "qaResponse": { "type": "number" },
+            "overallPerformance": { "type": "number" }
+          }
+        },
+        "remarks": { "type": "string" },
+        "verdict": { "type": "string", "enum": ["Passed", "Passed with Revisions", "Failed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["scheduleId", "evaluatorId", "scores", "verdict"]
+    },
+    "Document": {
+      "title": "Document",
+      "description": "A file uploaded by students for their project.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string" },
+        "fileUrl": { "type": "string" },
+        "fileName": { "type": "string" },
+        "type": { "type": "string", "enum": ["manuscript", "revision", "plagiarism", "requirements"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "uploadedAt": { "type": "string", "format": "date-time" },
+        "version": { "type": "number" },
+        "comment": { "type": "string" }
+      },
+      "required": ["groupId", "fileUrl", "fileName", "type", "status", "uploadedAt"]
+    },
+    "SystemLog": {
+      "title": "System Log",
+      "description": "A log of actions performed in the system.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string" },
+        "userId": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "details": { "type": "object" }
+      },
+      "required": ["action", "userId", "timestamp"]
+    }
+  },
+  "firestore": {
+    "users": {
+      "schema": "User",
+      "description": "Global user profiles."
+    },
+    "groups": {
+      "schema": "Group",
+      "description": "Capstone research groups."
+    },
+    "schedules": {
+      "schema": "Schedule",
+      "description": "Defense schedules."
+    },
+    "evaluations": {
+      "schema": "Evaluation",
+      "description": "Panel evaluations for defenses."
+    },
+    "documents": {
+      "schema": "Document",
+      "description": "Project documents and manuscripts."
+    },
+    "logs": {
+      "schema": "SystemLog",
+      "description": "Audit trails for system actions."
+    }
+  }
+}

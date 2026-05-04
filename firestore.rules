@@ -1,0 +1,146 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function hasRole(role) {
+      return isSignedIn() && getUserData().role == role;
+    }
+
+    function isAdmin() {
+      return hasRole('admin');
+    }
+
+    function isFaculty() {
+      return hasRole('faculty');
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Entity Validations ---
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'fullname', 'email', 'role']) &&
+             data.keys().size() <= 10 &&
+             data.uid == request.auth.uid &&
+             data.email == request.auth.token.email &&
+             data.role in ['student', 'faculty', 'admin'] &&
+             data.fullname is string && data.fullname.size() < 200;
+    }
+
+    function isValidGroup(data) {
+      return data.keys().hasAll(['title', 'memberIds', 'adviserId', 'status']) &&
+             data.title is string && data.title.size() < 500 &&
+             data.memberIds is list && data.memberIds.size() > 0 &&
+             data.status in ['proposal', 'chapter', 'mock', 'final', 'revision', 'completed'];
+    }
+
+    function isValidSchedule(data) {
+      return data.keys().hasAll(['date', 'startTime', 'endTime', 'roomId', 'panelIds', 'groupId', 'status']) &&
+             data.panelIds is list && data.panelIds.size() > 0 &&
+             exists(/databases/$(database)/documents/groups/$(data.groupId));
+    }
+
+    function isValidEvaluation(data) {
+      return data.keys().hasAll(['scheduleId', 'evaluatorId', 'scores', 'verdict']) &&
+             data.evaluatorId == request.auth.uid &&
+             data.verdict in ['Passed', 'Passed with Revisions', 'Failed'] &&
+             exists(/databases/$(database)/documents/schedules/$(data.scheduleId));
+    }
+
+    function isValidDocument(data) {
+      return data.keys().hasAll(['groupId', 'fileUrl', 'fileName', 'type', 'status', 'uploadedAt']) &&
+             data.uploadedAt == request.time &&
+             exists(/databases/$(database)/documents/groups/$(data.groupId));
+    }
+
+    // --- Rules ---
+
+    // Users
+    match /users/{userId} {
+      allow get: if isSignedIn();
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidUser(incoming()) && (incoming().role == 'student' || isAdmin());
+      allow update: if isSignedIn() && (
+        (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['fullname', 'avatarUrl', 'department', 'expertise'])) ||
+        isAdmin()
+      );
+    }
+
+    // Groups
+    match /groups/{groupId} {
+      allow read: if isSignedIn() && (request.auth.uid in existing().memberIds || isAdmin() || isFaculty());
+      allow create: if isSignedIn() && isValidGroup(incoming()) && (request.auth.uid in incoming().memberIds || isAdmin());
+      allow update: if isSignedIn() && (
+        (isAdmin() && isValidGroup(incoming())) ||
+        (isFaculty() && existing().adviserId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status'])) ||
+        (request.auth.uid in existing().memberIds && incoming().diff(existing()).affectedKeys().hasOnly(['title']))
+      );
+    }
+
+    // Schedules
+    match /schedules/{scheduleId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() && isValidId(scheduleId) && isValidSchedule(incoming());
+    }
+
+    // Evaluations
+    match /evaluations/{evalId} {
+      allow read: if isSignedIn() && (
+        isAdmin() || 
+        existing().evaluatorId == request.auth.uid || 
+        request.auth.uid in get(/databases/$(database)/documents/groups/$(get(/databases/$(database)/documents/schedules/$(existing().scheduleId)).data.groupId)).data.memberIds
+      );
+      allow create: if isFaculty() && 
+                    isValidEvaluation(incoming()) && 
+                    request.auth.uid in get(/databases/$(database)/documents/schedules/$(incoming().scheduleId)).data.panelIds;
+    }
+
+    // Documents
+    match /documents/{docId} {
+      allow read: if isSignedIn() && (
+        isAdmin() || 
+        isFaculty() || 
+        request.auth.uid in get(/databases/$(database)/documents/groups/$(existing().groupId)).data.memberIds
+      );
+      allow create: if isSignedIn() && 
+                    isValidDocument(incoming()) && 
+                    (request.auth.uid in get(/databases/$(database)/documents/groups/$(incoming().groupId)).data.memberIds || isAdmin());
+      allow update: if (isAdmin() || isFaculty()) && 
+                    incoming().diff(existing()).affectedKeys().hasOnly(['status', 'comment']);
+    }
+
+    // Logs
+    match /logs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isSignedIn() && incoming().userId == request.auth.uid && incoming().timestamp == request.time;
+    }
+  }
+}
